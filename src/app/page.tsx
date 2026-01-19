@@ -1,77 +1,55 @@
-"use client"; // WAJIB untuk Task 1 & 2 agar bisa baca MetaMask
+'use client';
+import { useState } from 'react';
+import { useAccount, useConnect, useDisconnect, useReadContract, useWriteContract } from 'wagmi';
+import { injected } from 'wagmi/connectors';
 
-import { useState, useEffect } from "react";
-// Pastikan path import ini sesuai dengan lokasi file blockchain.js kamu
-import { getStoredValue, updateStoredValue } from "./utils/blockchain"; 
+const CONTRACT_ADDRESS = '0xD5e5907B2D7D4E11598A3780F8b4f77554DcE4a9';
 
-export default function Home() {
-  const [angka, setAngka] = useState<string>("0");
-  const [inputBaru, setInputBaru] = useState<string>("");
-  const [loading, setLoading] = useState<boolean>(false);
+const SIMPLE_STORAGE_ABI = [
+  { inputs: [], name: 'getValue', outputs: [{ type: 'uint256' }], stateMutability: 'view', type: 'function' },
+  { inputs: [{ name: '_value', type: 'uint256' }], name: 'setValue', outputs: [], stateMutability: 'nonpayable', type: 'function' }
+];
 
-  // Task 1: Ambil data dari blockchain saat halaman dimuat
-  const loadData = async () => {
-    try {
-      const data = await getStoredValue();
-      if (data) setAngka(data);
-    } catch (error) {
-      console.error("Gagal memuat data:", error);
-    }
-  };
+export default function Page() {
+  const { address, isConnected } = useAccount();
+  const { connect, isPending: isConnecting } = useConnect();
+  const { disconnect } = useDisconnect();
+  const [inputValue, setInputValue] = useState('');
+  const { data: value, isLoading: isReading, refetch } = useReadContract({
+    address: CONTRACT_ADDRESS, abi: SIMPLE_STORAGE_ABI, functionName: 'getValue',
+  });
+  const { writeContract, isPending: isWriting } = useWriteContract();
 
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  // Task 2: Update data di blockchain melalui Wallet
-  const handleUpdate = async () => {
-    if (!inputBaru) return alert("Isi angka dulu!");
-    
-    setLoading(true);
-    try {
-      await updateStoredValue(inputBaru);
-      alert("Transaksi Berhasil!");
-      await loadData(); // Data terbaru terbaca kembali (Sync UI)
-    } catch (error) {
-      console.error("Update gagal:", error);
-      alert("Transaksi Gagal!");
-    } finally {
-      setLoading(false);
-    }
+  const handleSetValue = async () => {
+    if (!inputValue) return;
+    writeContract({ address: CONTRACT_ADDRESS, abi: SIMPLE_STORAGE_ABI, functionName: 'setValue', args: [BigInt(inputValue)] });
   };
 
   return (
-    <main style={{ padding: "50px", fontFamily: "sans-serif" }}>
-      <h1>Avalanche L1 DApp - Task Integration</h1>
-      <hr />
-      
-      <div style={{ marginTop: "20px" }}>
-        {/* Task 1: Data blockchain tampil di UI */}
-        <h3>Nilai Terimpan: <span style={{ color: "blue" }}>{angka}</span></h3>
+    <main style={{ padding: '50px', textAlign: 'center', backgroundColor: '#111', color: '#fff', minHeight: '100vh', fontFamily: 'sans-serif' }}>
+      <h1>Day 5 - Avalanche dApp</h1>
+      <div style={{ border: '1px solid #444', padding: '20px', borderRadius: '10px', display: 'inline-block' }}>
+        {!isConnected ? (
+          <button onClick={() => connect({ connector: injected() })} style={{ padding: '10px 20px', cursor: 'pointer' }}>
+            {isConnecting ? 'Connecting...' : 'Connect Wallet'}
+          </button>
+        ) : (
+          <div>
+            <p style={{ fontSize: '12px', color: '#00ff00' }}>Wallet Connected: {address}</p>
+            <button onClick={() => disconnect()} style={{ color: '#ff4444', background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }}>Disconnect</button>
+            <hr style={{ margin: '20px 0', borderColor: '#333' }} />
+            <p>Stored Value:</p>
+            <h2 style={{ fontSize: '40px', margin: '10px 0' }}>{isReading ? '...' : value?.toString() || '0'}</h2>
+            <button onClick={() => refetch()} style={{ marginBottom: '20px' }}>Refresh Data</button>
+            <div style={{ marginTop: '10px' }}>
+              <input type="number" value={inputValue} onChange={(e) => setInputValue(e.target.value)} style={{ padding: '8px', borderRadius: '4px', border: 'none', marginRight: '5px' }} placeholder="Enter new value" />
+              <button onClick={handleSetValue} disabled={isWriting} style={{ padding: '8px 15px', backgroundColor: '#0070f3', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>
+                {isWriting ? 'Processing...' : 'Set Value'}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
-
-      <div style={{ marginTop: "20px" }}>
-        {/* Task 2: Input & Button untuk update state */}
-        <input 
-          type="number" 
-          value={inputBaru}
-          onChange={(e) => setInputBaru(e.target.value)} 
-          placeholder="Masukkan angka baru"
-          style={{ padding: "8px", marginRight: "10px", color: "black" }}
-        />
-        
-        <button 
-          onClick={handleUpdate} 
-          disabled={loading}
-          style={{ padding: "8px 16px", cursor: "pointer" }}
-        >
-          {loading ? "Proses..." : "Update ke Blockchain"}
-        </button>
-      </div>
-
-      <p style={{ marginTop: "30px", fontSize: "12px", color: "gray" }}>
-        
-      </p>
     </main>
   );
 }
